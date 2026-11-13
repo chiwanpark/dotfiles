@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    echo "usage: wifi [connect] <name>" >&2
+    echo "       wifi list|scan|info|disconnect" >&2
+    exit 1
+}
+
+wifi_device() {
+    local dev
+    dev=$(nmcli -t -f TYPE,DEVICE device | awk -F: '$1 == "wifi" { print $2; exit }')
+    [[ -n $dev ]] || { echo "wifi: no Wi-Fi device found" >&2; exit 1; }
+    echo "$dev"
+}
+
+saved() {
+    nmcli -t -e no -f TYPE,NAME connection show | sed -n 's/^802-11-wireless://p'
+}
+
+visible() {
+    nmcli -e no -g SSID device wifi list --rescan auto | sed '/^$/d' | sort -u
+}
+
+find_networks() {
+    local list
+    list=$(cat)
+    mapfile -t matches < <(grep -ixF -- "$query" <<<"$list" || true)
+    [[ ${#matches[@]} -gt 0 ]] || mapfile -t matches < <(grep -iF -- "$query" <<<"$list" || true)
+}
+
+ambiguous() {
+    echo "wifi: '$query' is ambiguous:" >&2
+    printf '  %s\n' "${matches[@]}" >&2
+    exit 1
+}
+
+[[ $# -ge 1 ]] || usage
+
+case $1 in
+    list)
+        nmcli -t -e no -f TYPE,ACTIVE,NAME connection show |
+            sed -n 's/^802-11-wireless:yes:/* /p; s/^802-11-wireless:no:/  /p'
+        exit ;;
+    scan) exec nmcli -f IN-USE,SSID,SECURITY,SIGNAL,BARS device wifi list --rescan yes ;;
+    info)
+        dev=$(wifi_device)
+        exec nmcli -f GENERAL.CONNECTION,GENERAL.STATE,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS device show "$dev" ;;
+    disconnect)
+        dev=$(wifi_device)
+        exec nmcli device disconnect "$dev" ;;
+    connect) shift ;;
+    -h|--help) usage ;;
+esac
+
+[[ $# -ge 1 ]] || usage
+query="$*"
+
+find_networks < <(saved)
+case ${#matches[@]} in
+    0) ;;
+    1) exec nmcli connection up id "${matches[0]}" ;;
+    *) ambiguous ;;
+esac
+
+find_networks < <(visible)
+case ${#matches[@]} in
+    0) echo "wifi: no network matching '$query'" >&2; exit 1 ;;
+    1) exec nmcli --ask device wifi connect "${matches[0]}" ;;
+    *) ambiguous ;;
+esac
