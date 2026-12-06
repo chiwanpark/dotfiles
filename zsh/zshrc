@@ -6,20 +6,23 @@ if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]
 fi
 
 # compinit
-autoload -Uz compinit && compinit
-
-# zinit
-ZINIT_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}/zinit/zinit.git"
-if [ ! -d "${ZINIT_HOME}" ]; then
-    mkdir -p "$(dirname $ZINIT_HOME)"
-    git clone https://github.com/zdharma-continuum/zinit.git "$ZINIT_HOME"
+autoload -Uz compinit
+zcompdump_fresh=( ${ZDOTDIR:-$HOME}/.zcompdump(N.mh-24) )
+if (( $#zcompdump_fresh )); then
+    compinit -C
+else
+    compinit
 fi
-source "${ZINIT_HOME}/zinit.zsh"
+unset zcompdump_fresh
 
 # zsh plugins
-zinit ice depth"1"
-zinit light romkatv/powerlevel10k
-zinit light zdharma-continuum/fast-syntax-highlighting
+source ${HOME}/.config/zsh/plugins.zsh
+for plugin in $zsh_plugins; do
+    file="$ZSH_PLUGIN_HOME/${${plugin%%:*}:t}/${plugin#*:}"
+    [[ -f $file ]] || zsh-plugins-install
+    source "$file"
+done
+unset plugin file
 
 # custom scripts from https://github.com/changs/slimzsh/
 setopt autocd
@@ -49,7 +52,7 @@ export PATH="$HOME/.local/bin:$HOME/.pi/agent/bin:$HOME/.cargo/bin:$PATH"
 
 # ls command
 export CLICOLOR=1 # for Darwin
-ls --color=auto &> /dev/null && alias ls='ls --color=auto'
+ls --color=auto -d / &> /dev/null && alias ls='ls --color=auto'
 alias ll='ls -lh'
 
 cb() {
@@ -96,8 +99,13 @@ if [ -n "$TMUX" ]; then
 fi
 
 # kubectl autocompletion
-if [ -x "$(command -v kubectl)" ]; then
-    source <(kubectl completion zsh)
+if (( $+commands[kubectl] )); then
+    kubectl_comp="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/kubectl-completion.zsh"
+    if [[ ! -s $kubectl_comp || $commands[kubectl] -nt $kubectl_comp ]]; then
+        mkdir -p "${kubectl_comp:h}" && kubectl completion zsh >| "$kubectl_comp"
+    fi
+    source "$kubectl_comp"
+    unset kubectl_comp
 fi
 
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
