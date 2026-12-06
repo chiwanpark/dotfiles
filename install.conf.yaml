@@ -37,6 +37,9 @@
     - command: [git submodule update --init --recursive --quiet, Updating submodules...]
       stdout: true
       stderr: true
+    - command: [zsh/install.sh, Installing zsh plugins and gitstatusd...]
+      stdout: true
+      stderr: true
     - command: [vim/install.sh, Initializing Vim...]
       stdout: true
       stderr: true
